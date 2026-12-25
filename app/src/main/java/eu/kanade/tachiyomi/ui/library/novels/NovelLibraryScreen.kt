@@ -235,7 +235,11 @@ fun Screen.NovelLibraryScreen(
     }
 
     val epubPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents(),
+        contract = object : androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents() {
+            override fun createIntent(context: android.content.Context, input: String): android.content.Intent {
+                return android.content.Intent.createChooser(super.createIntent(context, input), null)
+            }
+        },
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             screenModel.importBooks(uris)
@@ -399,7 +403,7 @@ fun Screen.NovelLibraryScreen(
                 exit = androidx.compose.animation.fadeOut(),
             ) {
                 FloatingActionButton(
-                    onClick = { epubPicker.launch("application/epub+zip") },
+                    onClick = { epubPicker.launch("*/*") },
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
@@ -462,7 +466,7 @@ fun Screen.NovelLibraryScreen(
                                             .launch(context, bookDir, novelId)
                                     } else {
                                         context.toast("Select the EPUB to restore this book's files")
-                                        epubPicker.launch("application/epub+zip")
+                                        epubPicker.launch("*/*")
                                     }
                                 }
                             }

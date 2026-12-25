@@ -143,7 +143,11 @@ fun ReaderScreen(
     // Damaged-book recovery: reimport the EPUB into the same folder (the
     // row is reused by folder identity), then reload the whole pipeline.
     val epubPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+        contract = object : androidx.activity.result.contract.ActivityResultContracts.GetContent() {
+            override fun createIntent(context: android.content.Context, input: String): android.content.Intent {
+                return android.content.Intent.createChooser(super.createIntent(context, input), null)
+            }
+        },
     ) { uri: android.net.Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
@@ -332,7 +336,7 @@ fun ReaderScreen(
                     ReaderMessage(state.message)
                     if (state.showReimport) {
                         Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { epubPicker.launch("application/epub+zip") }) {
+                        Button(onClick = { epubPicker.launch("*/*") }) {
                             Text(stringResource(KMR.strings.novel_choose_epub_file))
                         }
                     }

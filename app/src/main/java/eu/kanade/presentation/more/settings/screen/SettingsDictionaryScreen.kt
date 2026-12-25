@@ -581,7 +581,11 @@ object SettingsDictionaryScreen : SearchableSettings {
         }
 
         val importLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenMultipleDocuments(),
+            contract = object : ActivityResultContracts.GetMultipleContents() {
+                override fun createIntent(context: Context, input: String): Intent {
+                    return Intent.createChooser(super.createIntent(context, input), null)
+                }
+            },
         ) { uris ->
             Log.d(TAG, "importLauncher: uris=${uris.size}")
             if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -2105,7 +2109,7 @@ object SettingsDictionaryScreen : SearchableSettings {
 
     @Composable
     private fun getDictionaryListGroup(
-        importLauncher: androidx.activity.result.ActivityResultLauncher<Array<String>>? = null,
+        importLauncher: androidx.activity.result.ActivityResultLauncher<String>? = null,
     ): Preference.PreferenceGroup {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -2292,15 +2296,7 @@ object SettingsDictionaryScreen : SearchableSettings {
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
                                     .clickable {
                                         try {
-                                            importLauncher?.launch(
-                                                arrayOf(
-                                                    "application/zip",
-                                                    "application/x-zip-compressed",
-                                                    "application/x-zip",
-                                                    "application/x-compressed",
-                                                    "application/octet-stream",
-                                                ),
-                                            )
+                                            importLauncher?.launch("*/*")
                                         } catch (_: ActivityNotFoundException) {
                                             context.toast(MR.strings.file_picker_error)
                                         }
