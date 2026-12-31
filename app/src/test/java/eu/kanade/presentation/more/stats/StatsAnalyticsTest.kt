@@ -328,6 +328,53 @@ class StatsAnalyticsTest {
     }
 
     @Test
+    fun `wrapped all time ignores anchor cutoff and includes all records and anki`() {
+        val records = listOf(
+            record("2025-12-15", 20, 2000, titleId = "old", titleName = "Old"),
+            record("2026-01-05", 60, 6000, titleId = "a", titleName = "Alpha"),
+            record("2026-01-07", 30, 3000, titleId = "b", titleName = "Beta"),
+        )
+        val anki = listOf(
+            DailyAnkiRecord("2025-12-15", 100),
+            DailyAnkiRecord("2026-01-06", 5),
+        )
+
+        val summary = buildWrappedSummary(
+            records = records,
+            ankiRecords = anki,
+            range = WrappedRange.AllTime,
+            anchorDate = LocalDate.of(2020, 1, 1),
+            metric = StatsMetric.Time,
+        )
+
+        assertEquals(LocalDate.of(2025, 12, 15), summary.startDate)
+        assertEquals(LocalDate.of(2026, 1, 7), summary.endDate)
+        assertEquals(110 * 60_000L, summary.totalDurationMs)
+        assertEquals(11_000L, summary.totalCharacters)
+        assertEquals(3, summary.activeDays)
+        assertEquals(105L, summary.ankiCardsAdded)
+    }
+
+    @Test
+    fun `wrapped average reading speed ignores zero character rows`() {
+        val records = listOf(
+            record("2026-01-05", 60, 6000, mediaType = StatsMediaType.Manga, titleId = "a"),
+            record("2026-01-05", 60, 0, mediaType = StatsMediaType.Manga, titleId = "b"),
+            record("2026-01-05", 30, 3000, mediaType = StatsMediaType.Novels, titleId = "c"),
+            record("2026-01-05", 30, 0, mediaType = StatsMediaType.Anime, titleId = "d"),
+        )
+
+        val summary = buildWrappedSummary(
+            records = records,
+            range = WrappedRange.Month,
+            anchorDate = LocalDate.of(2026, 1, 15),
+            metric = StatsMetric.Time,
+        )
+
+        assertEquals(6000.0, summary.averageReadingSpeed!!, 0.001)
+    }
+
+    @Test
     fun `export rows keep same title names with different title ids separate`() {
         val records = listOf(
             record("2026-01-02", 10, 100, titleId = "a", titleName = "Same"),

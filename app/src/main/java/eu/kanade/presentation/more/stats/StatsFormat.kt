@@ -3,7 +3,9 @@ package eu.kanade.presentation.more.stats
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import eu.kanade.presentation.util.toDurationString
 import eu.kanade.tachiyomi.util.lang.toCountString
+import kotlin.time.Duration.Companion.milliseconds
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -30,7 +32,19 @@ fun formatStatsDuration(durationMs: Long): String =
     formatStatsDurationText(LocalContext.current, durationMs)
 
 @Composable
-fun formatStatsCount(value: Long): String = value.toCountString()
+fun formatGoalDuration(durationMs: Long): String {
+    val safeDurationMs = durationMs.coerceAtLeast(0L)
+    val seconds = (safeDurationMs / 1000L) % 60L
+    return if (safeDurationMs < 10 * 60_000L && seconds > 0L) {
+        val fallback = formatStatsDuration(safeDurationMs)
+        safeDurationMs.milliseconds.toDurationString(LocalContext.current, fallback)
+    } else {
+        formatStatsDuration(safeDurationMs)
+    }
+}
+
+@Composable
+fun formatStatsCount(value: Long): String = String.format(Locale.getDefault(), "%,d", value)
 
 fun formatGoalTargetText(context: Context, metric: StatsMetric, target: Int): String = when (metric) {
     StatsMetric.Time -> context.contextStringResource(KMR.strings.stats_goal_target_minutes, target)
@@ -52,7 +66,7 @@ fun formatGoalTarget(metric: StatsMetric, target: Int): String = when (metric) {
 fun formatSpeedValue(charsPerHour: Double): String {
     if (!charsPerHour.isFinite() || charsPerHour <= 0.0) return "0"
     return if (charsPerHour >= 100.0) {
-        String.format(Locale.getDefault(), "%.0f", charsPerHour)
+        String.format(Locale.getDefault(), "%,.0f", charsPerHour)
     } else {
         String.format(Locale.getDefault(), "%.1f", charsPerHour)
     }

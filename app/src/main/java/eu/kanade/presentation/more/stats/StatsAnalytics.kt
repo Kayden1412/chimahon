@@ -681,21 +681,30 @@ fun buildWrappedSummary(
     metric: StatsMetric = StatsMetric.Time,
     topTitleCount: Int = 5,
 ): WrappedSummary {
+    val allRecordDates = records.mapNotNull { parseStatsDateKey(it.dateKey) } +
+        ankiRecords.mapNotNull { parseStatsDateKey(it.dateKey) }
     val startDate = when (range) {
         WrappedRange.Month -> YearMonth.from(anchorDate).atDay(1)
         WrappedRange.Year -> LocalDate.of(anchorDate.year, 1, 1)
-        WrappedRange.AllTime -> records.mapNotNull { parseStatsDateKey(it.dateKey) }.minOrNull()
-            ?: LocalDate.of(2000, 1, 1)
+        WrappedRange.AllTime -> allRecordDates.minOrNull() ?: LocalDate.of(2000, 1, 1)
     }
     val endDate = when (range) {
         WrappedRange.Month -> YearMonth.from(anchorDate).atEndOfMonth()
         WrappedRange.Year -> LocalDate.of(anchorDate.year, 12, 31)
-        WrappedRange.AllTime -> anchorDate
+        WrappedRange.AllTime -> allRecordDates.maxOrNull() ?: anchorDate
     }
     val startKey = startDate.toString()
     val endKey = endDate.toString()
-    val rangeRecords = records.filter { it.dateKey in startKey..endKey }
-    val rangeAnki = ankiRecords.filter { it.dateKey in startKey..endKey }
+    val rangeRecords = if (range == WrappedRange.AllTime) {
+        records
+    } else {
+        records.filter { it.dateKey in startKey..endKey }
+    }
+    val rangeAnki = if (range == WrappedRange.AllTime) {
+        ankiRecords
+    } else {
+        ankiRecords.filter { it.dateKey in startKey..endKey }
+    }
 
     val totalDuration = rangeRecords.sumOf { it.durationMs.coerceAtLeast(0L) }
     val totalCharacters = rangeRecords.sumOf { it.characters.coerceAtLeast(0).toLong() }
@@ -733,7 +742,9 @@ fun buildWrappedSummary(
         )
         .take(topTitleCount)
 
-    val readingRecords = rangeRecords.filter { it.mediaType != StatsMediaType.Anime }
+    val readingRecords = rangeRecords.filter {
+        it.mediaType != StatsMediaType.Anime && it.durationMs > 0L && it.characters > 0
+    }
     val readingDuration = readingRecords.sumOf { it.durationMs.coerceAtLeast(0L) }
     val readingCharacters = readingRecords.sumOf { it.characters.coerceAtLeast(0).toLong() }
     val averageSpeed = if (readingDuration > 0L && readingCharacters > 0L) {

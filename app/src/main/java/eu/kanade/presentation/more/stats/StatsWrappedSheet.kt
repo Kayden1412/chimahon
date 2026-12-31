@@ -6,12 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -271,7 +273,6 @@ private val wrappedPageTitles = listOf(
 
 @Composable
 private fun WrappedOverviewPage(summary: WrappedSummary) {
-    val charsUnit = stringResource(KMR.strings.stats_goal_characters_unit)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -291,28 +292,42 @@ private fun WrappedOverviewPage(summary: WrappedSummary) {
             value = formatStatsDuration(summary.totalDurationMs),
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_wrapped_total_characters),
-                value = "${formatStatsCount(summary.totalCharacters)} $charsUnit",
-                modifier = Modifier.weight(1f),
+                value = formatStatsCount(summary.totalCharacters),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_wrapped_active_days),
                 value = formatStatsCount(summary.activeDays.toLong()),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_wrapped_best_streak),
                 value = if (summary.bestStreak > 0) formatStreakDays(summary.bestStreak) else "-",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_wrapped_avg_speed),
                 value = summary.averageReadingSpeed?.let { formatSpeed(it) } ?: "-",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
         }
         summary.ankiCardsAdded?.let { cards ->
@@ -342,30 +357,44 @@ private fun WrappedStreaksPage(summary: WrappedSummary) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_wrapped_best_streak),
                 value = if (summary.bestStreak > 0) formatStreakDays(summary.bestStreak) else "-",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_wrapped_favorite_weekday),
                 value = weekday,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_wrapped_active_days),
                 value = formatStatsCount(summary.activeDays.toLong()),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
             WrappedStatTile(
                 label = stringResource(KMR.strings.stats_highlight_busiest_day),
                 value = summary.busiestDay?.date?.format(
                     DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()),
                 ) ?: "-",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
         }
         summary.busiestDay?.let { busiest ->
@@ -562,7 +591,7 @@ private fun WrappedStatTile(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
