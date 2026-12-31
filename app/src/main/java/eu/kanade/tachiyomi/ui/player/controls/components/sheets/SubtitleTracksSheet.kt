@@ -156,10 +156,6 @@ fun SubtitlesSheet(
                 fallbackTitle = currentJimakuTitle,
                 onClick = { showJimakuTitleDialog = true },
             )
-            PlaybackModeRow(
-                selectedMode = playbackMode,
-                onSelectMode = onSelectPlaybackMode,
-            )
         },
         track = { track ->
             SubtitleTrackRow(
@@ -176,6 +172,10 @@ fun SubtitlesSheet(
                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
                 horizontalAlignment = Alignment.Start,
             ) {
+                PlaybackModeRow(
+                    selectedMode = playbackMode,
+                    onSelectMode = onSelectPlaybackMode,
+                )
                 Icon(Icons.Outlined.Info, null)
                 Text(stringResource(MR.strings.player_sheets_subtitles_footer_secondary_sid_no_styles))
             }
@@ -214,7 +214,7 @@ private fun PlaybackModeRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+            .padding(vertical = MaterialTheme.padding.small),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
     ) {
         Text(
