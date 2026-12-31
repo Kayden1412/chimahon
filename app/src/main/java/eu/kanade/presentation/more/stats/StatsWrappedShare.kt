@@ -330,11 +330,14 @@ fun renderWrappedBitmap(context: Context, summary: WrappedSummary): Bitmap {
 
 fun createWrappedShareFile(context: Context, summary: WrappedSummary): File {
     val bitmap = renderWrappedBitmap(context, summary)
-    val file = File(context.cacheDir, "chimahon_wrapped_${System.currentTimeMillis()}.png")
-    FileOutputStream(file).use { output ->
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+    val file = File(context.cacheDir, "chimahon_wrapped_share.png")
+    try {
+        FileOutputStream(file).use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        }
+    } finally {
+        bitmap.recycle()
     }
-    bitmap.recycle()
     return file
 }
 

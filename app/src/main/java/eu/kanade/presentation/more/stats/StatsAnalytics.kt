@@ -559,7 +559,7 @@ fun computeReadingSpeedTrend(
     val startKey = startDate.toString()
     val endKey = endDate.toString()
     val readingRecords = records.filter {
-        it.mediaType != StatsMediaType.Anime && it.durationMs > 0L && it.dateKey in startKey..endKey
+        it.mediaType != StatsMediaType.Anime && it.durationMs > 0L && it.characters > 0 && it.dateKey in startKey..endKey
     }
     if (readingRecords.isEmpty()) return emptyList()
 
@@ -760,7 +760,7 @@ fun buildWrappedSummary(
 }
 
 fun aggregateStatsExportRows(records: List<DailyStatRecord>): List<StatsExportRow> = records
-    .groupBy { Triple(it.dateKey, it.mediaType, it.titleName) }
+    .groupBy { Triple(it.dateKey, it.mediaType, it.titleId) }
     .map { (key, rows) ->
         StatsExportRow(
             dateKey = key.first,
@@ -769,7 +769,7 @@ fun aggregateStatsExportRows(records: List<DailyStatRecord>): List<StatsExportRo
                 StatsMediaType.Novels -> "Novels"
                 StatsMediaType.Anime -> "Anime"
             },
-            title = key.third,
+            title = rows.first().titleName,
             durationSeconds = rows.sumOf { it.durationMs.coerceAtLeast(0L) } / 1000L,
             characters = rows.sumOf { it.characters.coerceAtLeast(0).toLong() },
         )

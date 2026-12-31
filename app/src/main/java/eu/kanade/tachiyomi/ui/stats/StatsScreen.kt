@@ -52,11 +52,12 @@ class StatsScreen(
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
-        fun writeExport(uri: android.net.Uri?, content: String) {
+        fun writeExport(uri: android.net.Uri?, format: () -> String) {
             if (uri == null) return
             scope.launch {
                 val success = withContext(Dispatchers.IO) {
                     runCatching {
+                        val content = format()
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
                             writer.write(content)
                         } ?: error("Unable to open export stream")
@@ -77,7 +78,7 @@ class StatsScreen(
         ) { uri ->
             if (uri != null) {
                 val records = (latestState as? StatsScreenState.Success)?.analytics?.dailyRecords.orEmpty()
-                writeExport(uri, formatStatsCsv(records))
+                writeExport(uri) { formatStatsCsv(records) }
             }
         }
         val jsonExporter = rememberLauncherForActivityResult(
@@ -85,7 +86,7 @@ class StatsScreen(
         ) { uri ->
             if (uri != null) {
                 val records = (latestState as? StatsScreenState.Success)?.analytics?.dailyRecords.orEmpty()
-                writeExport(uri, formatStatsJson(records))
+                writeExport(uri) { formatStatsJson(records) }
             }
         }
 

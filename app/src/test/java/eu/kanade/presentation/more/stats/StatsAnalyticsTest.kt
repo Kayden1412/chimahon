@@ -230,6 +230,27 @@ class StatsAnalyticsTest {
     }
 
     @Test
+    fun `reading speed trend ignores rows with zero characters`() {
+        val records = listOf(
+            record("2026-01-01", 60, 6000, mediaType = StatsMediaType.Manga, titleId = "a"),
+            record("2026-01-01", 30, 0, mediaType = StatsMediaType.Manga, titleId = "b"),
+        )
+
+        val trend = computeReadingSpeedTrend(
+            records = records,
+            startDate = LocalDate.of(2026, 1, 1),
+            endDate = LocalDate.of(2026, 1, 1),
+            bucket = SpeedTrendBucket.Day,
+        )
+
+        assertEquals(1, trend.size)
+        val point = trend.first()
+        assertEquals(60 * 60_000L, point.durationMs)
+        assertEquals(6000L, point.characters)
+        assertEquals(6000.0, point.charsPerHour, 0.001)
+    }
+
+    @Test
     fun `reading speed trend combines reading records and ignores zero time buckets and anime`() {
         val records = listOf(
             record("2026-01-01", 60, 2000, mediaType = StatsMediaType.Manga, titleId = "m"),
@@ -304,6 +325,21 @@ class StatsAnalyticsTest {
         assertEquals(4, allTime.activeDays)
         assertEquals("Old", allTime.topTitles.last().titleName)
         assertEquals(115L, allTime.ankiCardsAdded)
+    }
+
+    @Test
+    fun `export rows keep same title names with different title ids separate`() {
+        val records = listOf(
+            record("2026-01-02", 10, 100, titleId = "a", titleName = "Same"),
+            record("2026-01-02", 20, 200, titleId = "b", titleName = "Same"),
+        )
+
+        val rows = aggregateStatsExportRows(records)
+
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.title == "Same" })
+        assertEquals(setOf(600L, 1200L), rows.map { it.durationSeconds }.toSet())
+        assertEquals(setOf(100L, 200L), rows.map { it.characters }.toSet())
     }
 
     @Test

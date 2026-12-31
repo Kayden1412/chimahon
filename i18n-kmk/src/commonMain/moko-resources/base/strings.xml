@@ -477,7 +477,7 @@
     <string name="stats_goal_rollover">Day rollover hour</string>
     <string name="stats_goal_rollover_value">%1$d:00</string>
     <string name="stats_goal_rollover_midnight">Midnight</string>
-    <string name="stats_goal_rollover_desc">The day starts at this hour for today\'s goal and streaks. Existing history is unchanged.</string>
+    <string name="stats_goal_rollover_desc">Sets the day boundary for goals and streaks on this screen. Existing stats continue using their saved date key.</string>
     <string name="stats_goal_decrease">Decrease goal</string>
     <string name="stats_goal_increase">Increase goal</string>
     <string name="stats_streak_current">Current streak</string>
