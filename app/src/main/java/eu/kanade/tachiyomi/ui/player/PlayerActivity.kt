@@ -1121,7 +1121,10 @@ class PlayerActivity : BaseActivity() {
                 viewModel.resetPlaybackModeState()
                 viewModel.viewModelScope.launchIO { fileLoaded() }
             }
-            MPVLib.mpvEventId.MPV_EVENT_SEEK -> viewModel.isLoading.update { true }
+            MPVLib.mpvEventId.MPV_EVENT_SEEK -> {
+                viewModel.isLoading.update { true }
+                viewModel.resetPlaybackModeOnSeek()
+            }
             MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> player.isExiting = false
         }
     }

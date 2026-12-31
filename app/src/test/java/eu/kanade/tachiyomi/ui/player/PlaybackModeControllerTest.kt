@@ -191,4 +191,37 @@ class PlaybackModeControllerTest {
             controller.onSubtitleCue(PlaybackMode.Condensed, true, false, false, "", null, null, 3_150L),
         )
     }
+
+    @Test
+    fun `resetOnSeek clears cue state while preserving condensed cooldown`() {
+        val controller = PlaybackModeController(skipCooldownMs = 300L)
+
+        // Condensed skip starts cooldown
+        controller.onSubtitleCue(PlaybackMode.Condensed, true, false, false, "Line 1", 1.0, 2.0, 1_000L)
+        assertEquals(
+            PlaybackModeAction.SkipToNextSubtitle,
+            controller.onSubtitleCue(PlaybackMode.Condensed, true, false, false, "", null, null, 2_000L),
+        )
+
+        // External seek clears active cue without clearing skip cooldown
+        controller.resetOnSeek()
+        controller.onSubtitleCue(PlaybackMode.Condensed, true, false, false, "Line 2", 2.1, 2.2, 2_100L)
+        assertEquals(
+            PlaybackModeAction.None,
+            controller.onSubtitleCue(PlaybackMode.Condensed, true, false, false, "", null, null, 2_200L),
+        )
+
+        // Auto-Pause cue identity IS cleared by resetOnSeek so replayed line pauses again
+        controller.onSubtitleCue(PlaybackMode.AutoPause, true, false, false, "Line 3", 3.0, 4.0, 3_000L)
+        assertEquals(
+            PlaybackModeAction.PauseAtSubtitleEnd,
+            controller.onSubtitleCue(PlaybackMode.AutoPause, true, false, false, "", null, null, 4_000L),
+        )
+        controller.resetOnSeek()
+        controller.onSubtitleCue(PlaybackMode.AutoPause, true, false, false, "Line 3", 3.0, 4.0, 4_100L)
+        assertEquals(
+            PlaybackModeAction.PauseAtSubtitleEnd,
+            controller.onSubtitleCue(PlaybackMode.AutoPause, true, false, false, "", null, null, 4_200L),
+        )
+    }
 }

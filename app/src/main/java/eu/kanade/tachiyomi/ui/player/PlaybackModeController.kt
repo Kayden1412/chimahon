@@ -89,6 +89,15 @@ class PlaybackModeController(
         lastSkipAtMs = null
     }
 
+    /**
+     * Clears active and last auto-paused cue state on seek events while keeping
+     * the Condensed skip cooldown intact so rapid seeks cannot double-skip.
+     */
+    fun resetOnSeek() {
+        activeCue = null
+        lastAutoPausedCue = null
+    }
+
     private fun emitCondensedSkip(nowMs: Long): PlaybackModeAction {
         val lastSkip = lastSkipAtMs
         if (lastSkip != null && nowMs - lastSkip < skipCooldownMs) {

@@ -20,6 +20,8 @@ package eu.kanade.tachiyomi.ui.player.controls.components.sheets
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -202,6 +204,7 @@ fun SubtitlesSheet(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlaybackModeRow(
     selectedMode: PlaybackMode,
@@ -219,9 +222,10 @@ private fun PlaybackModeRow(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
         ) {
             PlaybackMode.entries.forEach { mode ->
                 FilterChip(
