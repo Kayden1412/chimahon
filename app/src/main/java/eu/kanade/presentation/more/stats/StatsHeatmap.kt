@@ -2,8 +2,9 @@
 
 package eu.kanade.presentation.more.stats
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,8 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -195,6 +201,14 @@ private fun HeatmapGrid(
     val dayByDate = remember(heatmap.days) { heatmap.days.associateBy { it.date } }
     val colors = heatmapLevelColors()
     val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val cellSize = 14.dp
+    val cellSpacing = 3.dp
+    val cellSizePx = with(density) { cellSize.toPx() }
+    val cellSpacingPx = with(density) { cellSpacing.toPx() }
+    val cornerRadiusPx = with(density) { 3.dp.toPx() }
+    val gridWidth = cellSize * weeks.size.toFloat() + cellSpacing * (weeks.size - 1).coerceAtLeast(0).toFloat()
+    val gridHeight = cellSize * 7f + cellSpacing * 6f
     LaunchedEffect(scrollState.maxValue) {
         if (scrollState.maxValue > 0) {
             scrollState.scrollTo(scrollState.maxValue)
@@ -220,29 +234,42 @@ private fun HeatmapGrid(
             }
         }
         Spacer(Modifier.width(4.dp))
-        Row(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(scrollState),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            weeks.forEach { week ->
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    week.forEach { date ->
-                        val day = date?.let { dayByDate[it] }
+            Canvas(
+                modifier = Modifier
+                    .width(gridWidth)
+                    .height(gridHeight)
+                    .pointerInput(weeks, dayByDate, cellSizePx, cellSpacingPx) {
+                        detectTapGestures { offset ->
+                            val stride = cellSizePx + cellSpacingPx
+                            val weekIndex = (offset.x / stride).toInt()
+                            val dayIndex = (offset.y / stride).toInt()
+                            if (weekIndex !in weeks.indices || dayIndex !in 0..6) return@detectTapGestures
+                            if (offset.x - weekIndex * stride > cellSizePx) return@detectTapGestures
+                            if (offset.y - dayIndex * stride > cellSizePx) return@detectTapGestures
+                            val date = weeks[weekIndex].getOrNull(dayIndex) ?: return@detectTapGestures
+                            val day = dayByDate[date] ?: return@detectTapGestures
+                            onDayClick(day)
+                        }
+                    },
+            ) {
+                val stride = cellSizePx + cellSpacingPx
+                weeks.forEachIndexed { weekIndex, week ->
+                    val x = weekIndex * stride
+                    week.forEachIndexed { dayIndex, date ->
+                        if (date == null) return@forEachIndexed
+                        val day = dayByDate[date]
                         val level = day?.level?.coerceIn(0, 4) ?: 0
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(if (date == null) Color.Transparent else colors[level])
-                                .then(
-                                    if (day != null) {
-                                        Modifier.clickable { onDayClick(day) }
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
+                        val y = dayIndex * stride
+                        drawRoundRect(
+                            color = colors[level],
+                            topLeft = Offset(x, y),
+                            size = Size(cellSizePx, cellSizePx),
+                            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
                         )
                     }
                 }

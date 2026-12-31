@@ -42,9 +42,11 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.dictionary.DictionaryPreferences
 import tachiyomi.domain.source.service.SourceManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -137,7 +139,26 @@ class StatsScreenModel(
         val activeProfileId: String?,
     )
 
+    private data class HeatmapCacheKey(
+        val statsType: StatsType,
+        val activeProfileId: String?,
+        val allRead: Boolean,
+        val startDate: LocalDate,
+        val endDate: LocalDate,
+        val records: List<DailyStatRecord>,
+    )
+
+    private data class HeatmapCacheValue(
+        val time: ActivityHeatmap,
+        val characters: ActivityHeatmap,
+    )
+
+    private val heatmapCacheLock = Any()
+    private var heatmapCacheKey: HeatmapCacheKey? = null
+    private var heatmapCacheValue: HeatmapCacheValue? = null
+
     init {
+        val unknownTitle = context.stringResource(KMR.strings.stats_unknown_title)
         val combinedFlow = combine(
             _allRead,
             _dateScale,
@@ -191,6 +212,7 @@ class StatsScreenModel(
             }
 
             val distinctLibraryManga = libraryManga.fastDistinctBy { it.id }
+            val distinctLibraryMangaById = distinctLibraryManga.associateBy { it.id }
 
             val libraryAnimeList = if (titleId != null) {
                 if (isAnime) {
@@ -267,7 +289,7 @@ class StatsScreenModel(
                 if (mangaId == 0L) {
                     ""
                 } else {
-                    val dbManga = distinctLibraryManga.find { it.id == mangaId }?.manga
+                    val dbManga = distinctLibraryMangaById[mangaId]?.manga
                     val source = dbManga?.source?.let { sourceManager.getOrStub(it) }
                     resolver.resolve(
                         mangaId = mangaId,
@@ -464,9 +486,12 @@ class StatsScreenModel(
 
             val analytics = buildStatsAnalyticsState(
                 currentStatsType = currentStatsType,
+                activeProfileId = activeProfileId,
+                allRead = allRead,
                 dateScale = dateScale,
                 dateOffset = dateOffset,
                 preferences = statsPrefs,
+                unknownTitle = unknownTitle,
                 mangaStats = libraryFilteredMangaStats,
                 mangaTitles = distinctLibraryManga.associate {
                     it.id to (it.manga.title to it.manga.thumbnailUrl)
@@ -567,14 +592,19 @@ class StatsScreenModel(
                     analytics = analytics,
                 )
             }
-        }.onEach { }.launchIn(screenModelScope)
+        }.flowOn(Dispatchers.Default)
+            .onEach { }
+            .launchIn(screenModelScope)
     }
 
     private fun buildStatsAnalyticsState(
         currentStatsType: StatsType,
+        activeProfileId: String?,
+        allRead: Boolean,
         dateScale: StatsDateScale,
         dateOffset: Int,
         preferences: StatsPreferencesSnapshot,
+        unknownTitle: String,
         mangaStats: List<MangaStats>,
         mangaTitles: Map<Long, Pair<String, String?>>,
         novelStatsByKey: Map<String, List<Statistics>>,
@@ -583,7 +613,6 @@ class StatsScreenModel(
         animeTitles: Map<Long, Pair<String, String?>>,
         ankiStats: List<AnkiStats>,
     ): StatsAnalyticsState {
-        val unknownTitle = context.stringResource(KMR.strings.stats_unknown_title)
         val includeManga = currentStatsType == StatsType.All || currentStatsType == StatsType.Manga
         val includeNovels = currentStatsType == StatsType.All || currentStatsType == StatsType.Novels
         val includeAnime = currentStatsType == StatsType.All || currentStatsType == StatsType.Anime
@@ -708,18 +737,37 @@ class StatsScreenModel(
         } else {
             today.minusDays(364) to today
         }
-        val heatmapTime = buildActivityHeatmap(
-            records = dailyRecords,
+        val heatmapCacheKey = HeatmapCacheKey(
+            statsType = currentStatsType,
+            activeProfileId = activeProfileId,
+            allRead = allRead,
             startDate = heatmapRange.first,
             endDate = heatmapRange.second,
-            metric = StatsMetric.Time,
-        )
-        val heatmapCharacters = buildActivityHeatmap(
             records = dailyRecords,
-            startDate = heatmapRange.first,
-            endDate = heatmapRange.second,
-            metric = StatsMetric.Characters,
         )
+        val heatmaps = synchronized(heatmapCacheLock) {
+            if (this.heatmapCacheKey == heatmapCacheKey) heatmapCacheValue else null
+        } ?: HeatmapCacheValue(
+            time = buildActivityHeatmap(
+                records = dailyRecords,
+                startDate = heatmapRange.first,
+                endDate = heatmapRange.second,
+                metric = StatsMetric.Time,
+            ),
+            characters = buildActivityHeatmap(
+                records = dailyRecords,
+                startDate = heatmapRange.first,
+                endDate = heatmapRange.second,
+                metric = StatsMetric.Characters,
+            ),
+        ).also { computed ->
+            synchronized(heatmapCacheLock) {
+                this.heatmapCacheKey = heatmapCacheKey
+                heatmapCacheValue = computed
+            }
+        }
+        val heatmapTime = heatmaps.time
+        val heatmapCharacters = heatmaps.characters
 
         val trendStart = if (dateScale == StatsDateScale.AllTime) {
             dailyRecords.mapNotNull { eu.kanade.presentation.more.stats.parseStatsDateKey(it.dateKey) }.minOrNull()
@@ -748,7 +796,13 @@ class StatsScreenModel(
             activityMix = computeActivityMix(periodRecords, metric),
             weekdayRhythm = computeWeekdayRhythm(periodRecords),
             readingSpeedTrend = speedTrend,
-            highlights = computeHighlights(periodRecords, dailyRecords, today, metric),
+            highlights = computeHighlights(
+                periodRecords = periodRecords,
+                allRecords = dailyRecords,
+                today = today,
+                metric = metric,
+                precomputedBestStreak = streaks.bestStreak,
+            ),
         )
     }
 

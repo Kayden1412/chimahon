@@ -217,6 +217,22 @@ fun parseStatsDateKey(dateKey: String): LocalDate? = try {
     null
 }
 
+private class StatsDateKeyCache {
+    private val cache = HashMap<String, LocalDate?>()
+
+    fun parse(dateKey: String): LocalDate? {
+        if (cache.containsKey(dateKey)) return cache[dateKey]
+        val parsed = parseStatsDateKey(dateKey)
+        cache[dateKey] = parsed
+        return parsed
+    }
+}
+
+private class SpeedBucketTotals {
+    var durationMs: Long = 0L
+    var characters: Long = 0L
+}
+
 fun logicalToday(now: LocalDateTime, rolloverHour: Int): LocalDate {
     val rollover = rolloverHour.coerceIn(0, 23)
     return if (now.hour < rollover) {
@@ -281,17 +297,26 @@ private fun dailyValue(durationMs: Long, characters: Long, metric: StatsMetric):
     StatsMetric.Characters -> characters
 }
 
-private fun activeDates(records: List<DailyStatRecord>): Set<LocalDate> = records
+private fun activeDates(
+    records: List<DailyStatRecord>,
+    dateCache: StatsDateKeyCache = StatsDateKeyCache(),
+): Set<LocalDate> = records
     .asSequence()
     .filter { it.hasActivity() }
-    .mapNotNull { parseStatsDateKey(it.dateKey) }
+    .mapNotNull { dateCache.parse(it.dateKey) }
     .toSet()
 
 fun computeStreaks(
     records: List<DailyStatRecord>,
     today: LocalDate,
+): StreakStats = computeStreaks(records, today, StatsDateKeyCache())
+
+private fun computeStreaks(
+    records: List<DailyStatRecord>,
+    today: LocalDate,
+    dateCache: StatsDateKeyCache,
 ): StreakStats {
-    val days = activeDates(records)
+    val days = activeDates(records, dateCache)
     if (days.isEmpty()) return StreakStats(0, 0)
 
     var current = 0
@@ -305,6 +330,11 @@ fun computeStreaks(
         cursor = cursor.minusDays(1)
     }
 
+    return StreakStats(currentStreak = current, bestStreak = computeBestStreak(days))
+}
+
+private fun computeBestStreak(days: Set<LocalDate>): Int {
+    if (days.isEmpty()) return 0
     val sorted = days.sorted()
     var best = 0
     var run = 0
@@ -314,8 +344,7 @@ fun computeStreaks(
         if (run > best) best = run
         previous = day
     }
-
-    return StreakStats(currentStreak = current, bestStreak = best)
+    return best
 }
 
 fun computeStreaks(
@@ -347,10 +376,11 @@ fun computeGoalProgress(
     }
     val goalMetToday = rawProgress >= 1.0
 
+    val dateCache = StatsDateKeyCache()
     val goalMetDays = periodRecords
         .groupBy { it.dateKey }
         .count { (dateKey, dayRecords) ->
-            if (parseStatsDateKey(dateKey) == null) return@count false
+            if (dateCache.parse(dateKey) == null) return@count false
             val value = when (metric) {
                 StatsMetric.Time -> dayRecords.sumOf { it.durationMs.coerceAtLeast(0L) }
                 StatsMetric.Characters -> dayRecords.sumOf { it.characters.coerceAtLeast(0).toLong() }
@@ -502,10 +532,11 @@ fun computeActivityMix(
 }
 
 fun computeWeekdayRhythm(records: List<DailyStatRecord>): List<WeekdayRhythmPoint> {
+    val dateCache = StatsDateKeyCache()
     val byDate = records
         .asSequence()
         .mapNotNull { record ->
-            val date = parseStatsDateKey(record.dateKey) ?: return@mapNotNull null
+            val date = dateCache.parse(record.dateKey) ?: return@mapNotNull null
             if (!record.hasActivity()) return@mapNotNull null
             date to record
         }
@@ -563,15 +594,28 @@ fun computeReadingSpeedTrend(
     }
     if (readingRecords.isEmpty()) return emptyList()
 
+    val dateCache = StatsDateKeyCache()
+    val totalsByBucket = HashMap<Any, SpeedBucketTotals>()
+    readingRecords.forEach { record ->
+        val date = dateCache.parse(record.dateKey) ?: return@forEach
+        val bucketKey: Any = when (bucket) {
+            SpeedTrendBucket.Day -> date
+            SpeedTrendBucket.Week -> date.with(DayOfWeek.MONDAY)
+            SpeedTrendBucket.Month -> YearMonth.from(date)
+            SpeedTrendBucket.Year -> date.year
+        }
+        val totals = totalsByBucket.getOrPut(bucketKey) { SpeedBucketTotals() }
+        totals.durationMs += record.durationMs.coerceAtLeast(0L)
+        totals.characters += record.characters.coerceAtLeast(0).toLong()
+    }
+    if (totalsByBucket.isEmpty()) return emptyList()
+
     val points = mutableListOf<ReadingSpeedTrendPoint>()
-    fun addPoint(bucketStart: LocalDate, bucketEnd: LocalDate) {
-        val bucketStartKey = bucketStart.toString()
-        val bucketEndKey = bucketEnd.toString()
-        val rows = readingRecords.filter { it.dateKey in bucketStartKey..bucketEndKey }
-        if (rows.isEmpty()) return
-        val duration = rows.sumOf { it.durationMs.coerceAtLeast(0L) }
+    fun addPoint(bucketStart: LocalDate, bucketEnd: LocalDate, bucketKey: Any) {
+        val totals = totalsByBucket[bucketKey] ?: return
+        val duration = totals.durationMs
         if (duration <= 0L) return
-        val characters = rows.sumOf { it.characters.coerceAtLeast(0).toLong() }
+        val characters = totals.characters
         points += ReadingSpeedTrendPoint(
             bucketStart = bucketStart,
             bucketEnd = bucketEnd,
@@ -585,7 +629,7 @@ fun computeReadingSpeedTrend(
         SpeedTrendBucket.Day -> {
             var date = startDate
             while (!date.isAfter(endDate)) {
-                addPoint(date, date)
+                addPoint(date, date, date)
                 date = date.plusDays(1)
             }
         }
@@ -593,7 +637,7 @@ fun computeReadingSpeedTrend(
             var weekStart = startDate.with(DayOfWeek.MONDAY)
             while (!weekStart.isAfter(endDate)) {
                 val weekEnd = weekStart.plusDays(6)
-                addPoint(weekStart, weekEnd)
+                addPoint(weekStart, weekEnd, weekStart)
                 weekStart = weekStart.plusWeeks(1)
             }
         }
@@ -602,14 +646,14 @@ fun computeReadingSpeedTrend(
             val endMonth = YearMonth.from(endDate)
             while (!month.isAfter(endMonth)) {
                 val monthStart = month.atDay(1)
-                addPoint(monthStart, month.atEndOfMonth())
+                addPoint(monthStart, month.atEndOfMonth(), month)
                 month = month.plusMonths(1)
             }
         }
         SpeedTrendBucket.Year -> {
             var year = startDate.year
             while (year <= endDate.year) {
-                addPoint(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
+                addPoint(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31), year)
                 year++
             }
         }
@@ -623,10 +667,12 @@ fun computeHighlights(
     allRecords: List<DailyStatRecord>,
     today: LocalDate,
     metric: StatsMetric,
+    precomputedBestStreak: Int? = null,
 ): HighlightStats {
+    val dateCache = StatsDateKeyCache()
     val busiestDay = periodRecords
         .mapNotNull { record ->
-            val date = parseStatsDateKey(record.dateKey) ?: return@mapNotNull null
+            val date = dateCache.parse(record.dateKey) ?: return@mapNotNull null
             record to date
         }
         .groupBy { it.second }
@@ -662,8 +708,9 @@ fun computeHighlights(
         .filter { it.value > 0L }
         .maxWithOrNull(compareBy<HighlightTitle> { it.value }.thenByDescending { it.durationMs })
 
-    val activeDays = activeDates(periodRecords).size
-    val longestStreak = computeStreaks(allRecords.ifEmpty { periodRecords }, today).bestStreak
+    val activeDays = activeDates(periodRecords, dateCache).size
+    val longestStreak = precomputedBestStreak
+        ?: computeStreaks(allRecords.ifEmpty { periodRecords }, today, dateCache).bestStreak
 
     return HighlightStats(
         busiestDay = busiestDay,
@@ -681,8 +728,9 @@ fun buildWrappedSummary(
     metric: StatsMetric = StatsMetric.Time,
     topTitleCount: Int = 5,
 ): WrappedSummary {
-    val allRecordDates = records.mapNotNull { parseStatsDateKey(it.dateKey) } +
-        ankiRecords.mapNotNull { parseStatsDateKey(it.dateKey) }
+    val dateCache = StatsDateKeyCache()
+    val allRecordDates = records.mapNotNull { dateCache.parse(it.dateKey) } +
+        ankiRecords.mapNotNull { dateCache.parse(it.dateKey) }
     val startDate = when (range) {
         WrappedRange.Month -> YearMonth.from(anchorDate).atDay(1)
         WrappedRange.Year -> LocalDate.of(anchorDate.year, 1, 1)
@@ -708,7 +756,7 @@ fun buildWrappedSummary(
 
     val totalDuration = rangeRecords.sumOf { it.durationMs.coerceAtLeast(0L) }
     val totalCharacters = rangeRecords.sumOf { it.characters.coerceAtLeast(0).toLong() }
-    val activeDays = activeDates(rangeRecords).size
+    val activeDays = activeDates(rangeRecords, dateCache).size
     val highlights = computeHighlights(rangeRecords, rangeRecords, anchorDate, metric)
     val weekdayRhythm = computeWeekdayRhythm(rangeRecords)
     val favoriteWeekday = weekdayRhythm
