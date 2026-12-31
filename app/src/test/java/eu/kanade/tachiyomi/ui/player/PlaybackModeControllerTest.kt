@@ -148,7 +148,7 @@ class PlaybackModeControllerTest {
         )
 
         // Duplicate gap event for already paused Cue A must not re-pause
-        controller.onSubtitleCue(PlaybackMode.AutoPause, true, false, false, "Line A", 1.0, 2.0, 3_000L)
+        controller.onSubtitleCue(PlaybackMode.AutoPause, true, true, false, "Line A", 1.0, 2.0, 3_000L)
         assertEquals(
             PlaybackModeAction.None,
             controller.onSubtitleCue(PlaybackMode.AutoPause, true, false, false, "", null, null, 3_100L),
