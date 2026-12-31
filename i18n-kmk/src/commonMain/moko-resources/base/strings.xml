@@ -431,33 +431,6 @@
     <string name="novel_stats_time_chapter">Time to finish Chapter</string>
     <string name="novel_stats_resume_timer">Resume Timer</string>
     <string name="novel_stats_pause_timer">Pause Timer</string>
-    <string name="novel_action_copy">Copy</string>
-    <string name="novel_action_clear">Clear</string>
-    <string name="novel_action_rename">Rename</string>
-    <string name="novel_opening">Opening…</string>
-    <string name="novel_repairing_files">Repairing book files…</string>
-    <string name="novel_syncing_progress">Syncing reading progress…</string>
-    <string name="novel_import_failed">Import failed</string>
-    <string name="novel_open_failed">Could not open book</string>
-    <string name="novel_missing_root_url">Missing root URL</string>
-    <string name="novel_damaged_reimport_message">Book files were damaged and cleaned up. Choose the EPUB file to restore this book.</string>
-    <string name="novel_choose_epub_file">Choose EPUB file</string>
-    <string name="novel_tracking_active">Tracking active</string>
-    <string name="novel_unknown_chapter">Unknown chapter</string>
-    <string name="novel_image_ocr">OCR</string>
-    <string name="novel_image_ocr_no_text">No text found</string>
-    <string name="novel_image_ocr_failed">OCR failed</string>
-    <string name="novel_image_copy">Copy image</string>
-    <string name="novel_image_copy_failed">Couldn\'t copy image</string>
-    <string name="novel_image_save">Save image</string>
-    <string name="novel_image_save_failed">Couldn\'t save image</string>
-    <string name="novel_progress_bar">Progress Bar</string>
-    <string name="novel_show_progress_bar">Show progress bar</string>
-    <string name="novel_progress_pages">Chapter pages</string>
-    <string name="novel_progress_characters">Total characters</string>
-    <string name="novel_progress_percentage">Percentage</string>
-    <string name="novel_progress_speed">Speed</string>
-    <string name="novel_progress_time_left">Time left</string>
 
     <!-- Statistics (Phase 1) -->
     <string name="stats_unknown_title">Unknown title</string>
@@ -554,4 +527,32 @@
     <string name="stats_period_previous">Previous period</string>
     <string name="stats_period_next">Next period</string>
     <string name="stats_close">Close</string>
+
+    <string name="novel_action_copy">Copy</string>
+    <string name="novel_action_clear">Clear</string>
+    <string name="novel_action_rename">Rename</string>
+    <string name="novel_opening">Opening…</string>
+    <string name="novel_repairing_files">Repairing book files…</string>
+    <string name="novel_syncing_progress">Syncing reading progress…</string>
+    <string name="novel_import_failed">Import failed</string>
+    <string name="novel_open_failed">Could not open book</string>
+    <string name="novel_missing_root_url">Missing root URL</string>
+    <string name="novel_damaged_reimport_message">Book files were damaged and cleaned up. Choose the EPUB file to restore this book.</string>
+    <string name="novel_choose_epub_file">Choose EPUB file</string>
+    <string name="novel_tracking_active">Tracking active</string>
+    <string name="novel_unknown_chapter">Unknown chapter</string>
+    <string name="novel_image_ocr">OCR</string>
+    <string name="novel_image_ocr_no_text">No text found</string>
+    <string name="novel_image_ocr_failed">OCR failed</string>
+    <string name="novel_image_copy">Copy image</string>
+    <string name="novel_image_copy_failed">Couldn\'t copy image</string>
+    <string name="novel_image_save">Save image</string>
+    <string name="novel_image_save_failed">Couldn\'t save image</string>
+    <string name="novel_progress_bar">Progress Bar</string>
+    <string name="novel_show_progress_bar">Show progress bar</string>
+    <string name="novel_progress_pages">Chapter pages</string>
+    <string name="novel_progress_characters">Total characters</string>
+    <string name="novel_progress_percentage">Percentage</string>
+    <string name="novel_progress_speed">Speed</string>
+    <string name="novel_progress_time_left">Time left</string>
 </resources>
