@@ -11,11 +11,32 @@ import chimahon.novel.interactor.GetReadNovelNotInLibraryView
 import chimahon.anki.AnkiProfile
 import com.canopus.chimareader.data.AnimeStats
 import com.canopus.chimareader.data.AnimeStatsStorage
+import com.canopus.chimareader.data.AnkiStats
+import com.canopus.chimareader.data.MangaStats
 import eu.kanade.core.util.fastCountNot
+import eu.kanade.presentation.more.stats.ActivityHeatmap
+import eu.kanade.presentation.more.stats.DailyAnkiRecord
+import eu.kanade.presentation.more.stats.DailyStatRecord
+import eu.kanade.presentation.more.stats.StatsAnalyticsState
 import eu.kanade.presentation.more.stats.StatsDateScale
+import eu.kanade.presentation.more.stats.StatsMediaType
+import eu.kanade.presentation.more.stats.StatsMetric
+import eu.kanade.presentation.more.stats.StatsPreferencesSnapshot
 import eu.kanade.presentation.more.stats.StatsScreenState
+import eu.kanade.presentation.more.stats.buildActivityHeatmap
+import eu.kanade.presentation.more.stats.computeActivityMix
+import eu.kanade.presentation.more.stats.computeGoalProgress
+import eu.kanade.presentation.more.stats.computeHighlights
+import eu.kanade.presentation.more.stats.computePeriodDelta
+import eu.kanade.presentation.more.stats.computeReadingSpeedTrend
+import eu.kanade.presentation.more.stats.computeStreaks
+import eu.kanade.presentation.more.stats.computeWeekdayRhythm
 import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.presentation.more.stats.data.StatsType
+import eu.kanade.presentation.more.stats.logicalToday
+import eu.kanade.presentation.more.stats.previousStatsDateRange
+import eu.kanade.presentation.more.stats.resolveStatsDateRange
+import eu.kanade.presentation.more.stats.speedTrendBucketForScale
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
@@ -41,6 +62,8 @@ import tachiyomi.domain.entries.anime.model.Anime as DomainAnime
 import tachiyomi.domain.library.model.LibraryAnime
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.source.local.entries.anime.isLocal as isLocalAnime
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
 import tachiyomi.source.local.isLocal
@@ -48,6 +71,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -78,6 +102,7 @@ class StatsScreenModel(
     private val novelReadingStatsRepository: tachiyomi.domain.novel.repository.NovelReadingStatsRepository = Injekt.get(),
     private val getLibraryNovels: GetLibraryNovels = Injekt.get(),
     private val getReadNovelNotInLibraryView: GetReadNovelNotInLibraryView = Injekt.get(),
+    private val statsPreferences: StatsPreferences = Injekt.get(),
 ) : StateScreenModel<StatsScreenState>(StatsScreenState.Loading) {
 
     private val loggedInTrackers by lazy { trackerManager.loggedInTrackers() }
@@ -123,15 +148,31 @@ class StatsScreenModel(
             CombinedFilters(allRead, dateScale, dateOffset, statsType, activeProfileId)
         }
 
+        val statsPreferencesFlow = combine(
+            statsPreferences.goalMetric().changes(),
+            statsPreferences.goalMinutes().changes(),
+            statsPreferences.goalCharacters().changes(),
+            statsPreferences.rolloverHour().changes(),
+        ) { metric, minutes, characters, rolloverHour ->
+            StatsPreferencesSnapshot(
+                goalMetric = metric,
+                goalMinutes = minutes,
+                goalCharacters = characters,
+                rolloverHour = rolloverHour,
+            )
+        }
+
         combine(
             combinedFlow,
-            dictionaryPreferences.rawProfiles().changes()
-        ) { tuple, rawProfilesJson ->
+            dictionaryPreferences.rawProfiles().changes(),
+            statsPreferencesFlow,
+        ) { tuple, rawProfilesJson, statsPrefs ->
             val allRead = tuple.allRead
             val dateScale = tuple.dateScale
             val dateOffset = tuple.dateOffset
             val statsType = tuple.statsType
             val activeProfileId = tuple.activeProfileId
+            // rawProfilesJson triggers recomposition when profiles change.
 
             val libraryManga = if (titleId != null) {
                 if (!isNovel && !isAnime) {
@@ -404,21 +445,42 @@ class StatsScreenModel(
             } else {
                 ankiStats
             }
-            val filteredAnkiStats = filterAnkiStatsByScale(titleFilteredAnkiStats, dateScale, dateOffset)
             val firstProfileId = profilesList.firstOrNull()?.id
-            val profileFilteredAnkiStats = if (activeProfileId != null) {
-                filteredAnkiStats.filter {
+            val profileFilteredAnkiStatsAll = if (activeProfileId != null) {
+                titleFilteredAnkiStats.filter {
                     it.profileId == activeProfileId || (it.profileId.isEmpty() && activeProfileId == firstProfileId)
                 }
             } else {
-                filteredAnkiStats
+                titleFilteredAnkiStats
             }
+            val filteredAnkiStats = filterAnkiStatsByScale(profileFilteredAnkiStatsAll, dateScale, dateOffset)
+            val profileFilteredAnkiStats = filteredAnkiStats
             val totalAnkiCards = when (currentStatsType) {
                 StatsType.All -> profileFilteredAnkiStats.sumOf { it.mangaCards + it.novelCards + it.animeCards }
                 StatsType.Manga -> profileFilteredAnkiStats.sumOf { it.mangaCards }
                 StatsType.Novels -> profileFilteredAnkiStats.sumOf { it.novelCards }
                 StatsType.Anime -> profileFilteredAnkiStats.sumOf { it.animeCards }
             }
+
+            val analytics = buildStatsAnalyticsState(
+                currentStatsType = currentStatsType,
+                dateScale = dateScale,
+                dateOffset = dateOffset,
+                preferences = statsPrefs,
+                mangaStats = libraryFilteredMangaStats,
+                mangaTitles = distinctLibraryManga.associate {
+                    it.id to (it.manga.title to it.manga.thumbnailUrl)
+                },
+                novelStatsByKey = novelStats,
+                novelCovers = profileFilteredNovels.associate {
+                    (it.localFolder ?: it.id.toString()) to it.thumbnailUrl
+                },
+                animeStats = libraryFilteredAnimeStats,
+                animeTitles = libraryAnimeList.associate {
+                    it.id to (it.anime.title to it.anime.thumbnailUrl)
+                },
+                ankiStats = profileFilteredAnkiStatsAll,
+            )
 
             val overviewStatData = StatsData.Overview(
                 libraryMangaCount = when (currentStatsType) {
@@ -502,9 +564,196 @@ class StatsScreenModel(
                     statsType = currentStatsType,
                     activeProfileId = if (titleId != null) null else activeProfileId,
                     profiles = if (titleId != null) emptyList() else profilesList,
+                    analytics = analytics,
                 )
             }
         }.onEach { }.launchIn(screenModelScope)
+    }
+
+    private fun buildStatsAnalyticsState(
+        currentStatsType: StatsType,
+        dateScale: StatsDateScale,
+        dateOffset: Int,
+        preferences: StatsPreferencesSnapshot,
+        mangaStats: List<MangaStats>,
+        mangaTitles: Map<Long, Pair<String, String?>>,
+        novelStatsByKey: Map<String, List<Statistics>>,
+        novelCovers: Map<String, String?>,
+        animeStats: List<AnimeStats>,
+        animeTitles: Map<Long, Pair<String, String?>>,
+        ankiStats: List<AnkiStats>,
+    ): StatsAnalyticsState {
+        val unknownTitle = context.stringResource(KMR.strings.stats_unknown_title)
+        val includeManga = currentStatsType == StatsType.All || currentStatsType == StatsType.Manga
+        val includeNovels = currentStatsType == StatsType.All || currentStatsType == StatsType.Novels
+        val includeAnime = currentStatsType == StatsType.All || currentStatsType == StatsType.Anime
+
+        val dailyRecords = buildList {
+            if (includeManga) {
+                mangaStats.forEach { stat ->
+                    val durationMs = stat.readingTime.coerceAtLeast(0L)
+                    val characters = stat.charactersRead.coerceAtLeast(0)
+                    if (durationMs == 0L && characters == 0) return@forEach
+                    val meta = mangaTitles[stat.mangaId]
+                    add(
+                        DailyStatRecord(
+                            dateKey = stat.dateKey,
+                            mediaType = StatsMediaType.Manga,
+                            titleId = stat.mangaId.toString(),
+                            titleName = meta?.first?.takeIf { it.isNotBlank() } ?: unknownTitle,
+                            durationMs = durationMs,
+                            characters = characters,
+                            coverUrl = meta?.second,
+                        ),
+                    )
+                }
+            }
+            if (includeNovels) {
+                novelStatsByKey.forEach { (novelKey, stats) ->
+                    val coverUrl = novelCovers[novelKey]
+                    stats.forEach { stat ->
+                        val durationMs = (stat.readingTime * 1000.0).toLong().coerceAtLeast(0L)
+                        val characters = stat.charactersRead.coerceAtLeast(0)
+                        if (durationMs == 0L && characters == 0) return@forEach
+                        add(
+                            DailyStatRecord(
+                                dateKey = stat.dateKey,
+                                mediaType = StatsMediaType.Novels,
+                                titleId = novelKey,
+                                titleName = stat.title.ifBlank { unknownTitle },
+                                durationMs = durationMs,
+                                characters = characters,
+                                coverUrl = coverUrl,
+                            ),
+                        )
+                    }
+                }
+            }
+            if (includeAnime) {
+                animeStats.forEach { stat ->
+                    val durationMs = stat.watchTime.coerceAtLeast(0L)
+                    if (durationMs == 0L) return@forEach
+                    val meta = animeTitles[stat.animeId]
+                    add(
+                        DailyStatRecord(
+                            dateKey = stat.dateKey,
+                            mediaType = StatsMediaType.Anime,
+                            titleId = stat.animeId.toString(),
+                            titleName = meta?.first?.takeIf { it.isNotBlank() } ?: unknownTitle,
+                            durationMs = durationMs,
+                            characters = 0,
+                            coverUrl = meta?.second,
+                        ),
+                    )
+                }
+            }
+        }
+
+        val ankiRecords = ankiStats
+            .groupBy { it.dateKey }
+            .mapNotNull { (dateKey, rows) ->
+                val cards = rows.sumOf { stat ->
+                    when (currentStatsType) {
+                        StatsType.All -> stat.mangaCards + stat.novelCards + stat.animeCards
+                        StatsType.Manga -> stat.mangaCards
+                        StatsType.Novels -> stat.novelCards
+                        StatsType.Anime -> stat.animeCards
+                    }
+                }
+                if (cards > 0) DailyAnkiRecord(dateKey, cards) else null
+            }
+
+        val now = LocalDateTime.now()
+        val rolloverHour = preferences.rolloverHour.coerceIn(
+            StatsPreferences.MIN_ROLLOVER_HOUR,
+            StatsPreferences.MAX_ROLLOVER_HOUR,
+        )
+        val today = logicalToday(now, rolloverHour)
+        val metric = preferences.goalMetric
+        val target = when (metric) {
+            StatsMetric.Time -> StatsPreferences.normalizeMinutes(preferences.goalMinutes)
+            StatsMetric.Characters -> StatsPreferences.normalizeCharacters(preferences.goalCharacters)
+        }
+
+        val calendarToday = LocalDate.now()
+        val (periodStart, periodEnd) = resolveStatsDateRange(dateScale, dateOffset, calendarToday)
+        val periodKeyRange = periodStart.toString()..periodEnd.toString()
+        val periodRecords = if (dateScale == StatsDateScale.AllTime) {
+            dailyRecords
+        } else {
+            dailyRecords.filter { it.dateKey in periodKeyRange }
+        }
+        val previousRange = previousStatsDateRange(dateScale, dateOffset, calendarToday)
+        val previousRecords = if (previousRange != null) {
+            val previousKeyRange = previousRange.first.toString()..previousRange.second.toString()
+            dailyRecords.filter { it.dateKey in previousKeyRange }
+        } else {
+            emptyList()
+        }
+
+        val goalProgress = computeGoalProgress(
+            allRecords = dailyRecords,
+            periodRecords = periodRecords,
+            now = now,
+            rolloverHour = rolloverHour,
+            metric = metric,
+            target = target,
+        )
+        val streaks = computeStreaks(dailyRecords, now, rolloverHour)
+        val periodDelta = computePeriodDelta(periodRecords, previousRecords, dateScale)
+
+        val heatmapRange = if (dateScale == StatsDateScale.Year) {
+            val (yearStart, yearEnd) = resolveStatsDateRange(StatsDateScale.Year, dateOffset, calendarToday)
+            yearStart to minOf(yearEnd, today)
+        } else {
+            today.minusDays(364) to today
+        }
+        val heatmapTime = buildActivityHeatmap(
+            records = dailyRecords,
+            startDate = heatmapRange.first,
+            endDate = heatmapRange.second,
+            metric = StatsMetric.Time,
+        )
+        val heatmapCharacters = buildActivityHeatmap(
+            records = dailyRecords,
+            startDate = heatmapRange.first,
+            endDate = heatmapRange.second,
+            metric = StatsMetric.Characters,
+        )
+
+        val trendStart = if (dateScale == StatsDateScale.AllTime) {
+            dailyRecords.mapNotNull { eu.kanade.presentation.more.stats.parseStatsDateKey(it.dateKey) }.minOrNull()
+                ?: today
+        } else {
+            periodStart
+        }
+        val trendEnd = if (dateScale == StatsDateScale.AllTime) today else periodEnd
+        val speedTrend = computeReadingSpeedTrend(
+            records = dailyRecords,
+            startDate = trendStart,
+            endDate = trendEnd,
+            bucket = speedTrendBucketForScale(dateScale),
+        )
+
+        return StatsAnalyticsState(
+            dailyRecords = dailyRecords,
+            ankiRecords = ankiRecords,
+            preferences = preferences,
+            metric = metric,
+            streaks = streaks,
+            goalProgress = goalProgress,
+            periodDelta = periodDelta,
+            heatmapTime = heatmapTime,
+            heatmapCharacters = heatmapCharacters,
+            activityMix = computeActivityMix(periodRecords, metric),
+            weekdayRhythm = computeWeekdayRhythm(periodRecords),
+            readingSpeedTrend = speedTrend,
+            highlights = computeHighlights(periodRecords, dailyRecords, today, metric),
+        )
+    }
+
+    fun updateGoal(metric: StatsMetric, target: Int, rolloverHour: Int) {
+        statsPreferences.updateGoal(metric, target, rolloverHour)
     }
 
     private fun getDateRange(scale: StatsDateScale, offset: Int): Pair<LocalDate, LocalDate> {

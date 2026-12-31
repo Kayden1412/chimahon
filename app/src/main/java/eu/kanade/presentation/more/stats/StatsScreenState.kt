@@ -10,6 +10,22 @@ enum class StatsDateScale {
     Day, Week, Month, Year, AllTime
 }
 
+data class StatsAnalyticsState(
+    val dailyRecords: List<DailyStatRecord>,
+    val ankiRecords: List<DailyAnkiRecord>,
+    val preferences: StatsPreferencesSnapshot,
+    val metric: StatsMetric,
+    val streaks: StreakStats,
+    val goalProgress: GoalProgress,
+    val periodDelta: PeriodDelta,
+    val heatmapTime: ActivityHeatmap,
+    val heatmapCharacters: ActivityHeatmap,
+    val activityMix: List<ActivityMixSlice>,
+    val weekdayRhythm: List<WeekdayRhythmPoint>,
+    val readingSpeedTrend: List<ReadingSpeedTrendPoint>,
+    val highlights: HighlightStats,
+)
+
 sealed interface StatsScreenState {
     @Immutable
     data object Loading : StatsScreenState
@@ -25,5 +41,6 @@ sealed interface StatsScreenState {
         val statsType: StatsType,
         val activeProfileId: String?,
         val profiles: List<AnkiProfile>,
+        val analytics: StatsAnalyticsState,
     ) : StatsScreenState
 }

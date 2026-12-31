@@ -83,6 +83,7 @@ import chimahon.anki.AnkiProfile
 import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.presentation.more.stats.data.StatsType
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.components.material.padding
@@ -106,46 +107,179 @@ fun StatsScreenContent(
     isSingleTitle: Boolean = false,
     titleName: String? = null,
     onLibraryCardClick: (() -> Unit)? = null,
+    onUpdateGoal: (StatsMetric, Int, Int) -> Unit = { _, _, _ -> },
 ) {
-    LazyColumn(
-        contentPadding = paddingValues,
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+    var showWrapped by remember { mutableStateOf(false) }
+    val analytics = state.analytics
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            contentPadding = paddingValues,
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+        ) {
+            item {
+                FiltersRow(
+                    statsType = state.statsType,
+                    onStatsTypeSelect = onStatsTypeSelect,
+                    dateScale = state.dateScale,
+                    onDateScaleSelect = onDateScaleSelect,
+                    activeProfileId = state.activeProfileId,
+                    profiles = state.profiles,
+                    onProfileSelect = onProfileSelect,
+                    isSingleTitle = isSingleTitle,
+                )
+            }
+
+            item {
+                DateNavigation(
+                    scale = state.dateScale,
+                    offset = state.dateOffset,
+                    onOffsetChange = onDateOffsetChange,
+                )
+            }
+
+            item {
+                HeroSection(
+                    state = state,
+                    onDateOffsetChange = onDateOffsetChange,
+                )
+            }
+
+            if (analytics.periodDelta.visible) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        StatsPeriodDeltaBadge(
+                            delta = analytics.periodDelta,
+                            metric = analytics.metric,
+                        )
+                    }
+                }
+            }
+
+            item {
+                StatsGoalCard(
+                    analytics = analytics,
+                    onUpdateGoal = onUpdateGoal,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+
+            item {
+                StatsGrid(
+                    state = state,
+                    allRead = allRead,
+                    isSingleTitle = isSingleTitle,
+                    onLibraryCardClick = onLibraryCardClick,
+                )
+            }
+
+            item {
+                StatsHeatmapCard(
+                    analytics = analytics,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+
+            if (!isSingleTitle) {
+                item {
+                    StatsActivityMixCard(
+                        mix = analytics.activityMix,
+                        metric = analytics.metric,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            item {
+                StatsWeekdayRhythmCard(
+                    rhythm = analytics.weekdayRhythm,
+                    metric = analytics.metric,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+
+            item {
+                StatsReadingSpeedTrendCard(
+                    points = analytics.readingSpeedTrend,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+
+            item {
+                StatsHighlightsCard(
+                    highlights = analytics.highlights,
+                    metric = analytics.metric,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+
+            if (!isSingleTitle) {
+                item {
+                    WrappedEntryCard(
+                        onClick = { showWrapped = true },
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+
+        if (showWrapped && !isSingleTitle) {
+            StatsWrappedSheet(
+                analytics = analytics,
+                onDismiss = { showWrapped = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WrappedEntryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
     ) {
-        item {
-            FiltersRow(
-                statsType = state.statsType,
-                onStatsTypeSelect = onStatsTypeSelect,
-                dateScale = state.dateScale,
-                onDateScaleSelect = onDateScaleSelect,
-                activeProfileId = state.activeProfileId,
-                profiles = state.profiles,
-                onProfileSelect = onProfileSelect,
-                isSingleTitle = isSingleTitle,
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Star,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
             )
-        }
-
-        item {
-            DateNavigation(
-                scale = state.dateScale,
-                offset = state.dateOffset,
-                onOffsetChange = onDateOffsetChange,
-            )
-        }
-
-        item {
-            HeroSection(
-                state = state,
-                onDateOffsetChange = onDateOffsetChange,
-            )
-        }
-
-        item {
-            StatsGrid(
-                state = state,
-                allRead = allRead,
-                isSingleTitle = isSingleTitle,
-                onLibraryCardClick = onLibraryCardClick,
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(KMR.strings.stats_wrapped_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(KMR.strings.stats_wrapped_page_overview),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

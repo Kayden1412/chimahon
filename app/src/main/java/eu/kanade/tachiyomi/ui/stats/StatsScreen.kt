@@ -1,8 +1,13 @@
 package eu.kanade.tachiyomi.ui.stats
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -10,13 +15,21 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.more.stats.StatsScreenContent
 import eu.kanade.presentation.more.stats.StatsScreenState
+import eu.kanade.presentation.more.stats.data.StatsType
+import eu.kanade.presentation.more.stats.formatStatsCsv
+import eu.kanade.presentation.more.stats.formatStatsJson
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tachiyomi.core.common.i18n.stringResource as contextStringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import eu.kanade.presentation.more.stats.data.StatsType
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class StatsScreen(
@@ -35,6 +48,46 @@ class StatsScreen(
         }
         val state by screenModel.state.collectAsState()
         val allRead by screenModel.allRead.collectAsState()
+        val latestState by rememberUpdatedState(state)
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+
+        fun writeExport(uri: android.net.Uri?, content: String) {
+            if (uri == null) return
+            scope.launch {
+                val success = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                            writer.write(content)
+                        } ?: error("Unable to open export stream")
+                    }.isSuccess
+                }
+                context.toast(
+                    if (success) {
+                        context.contextStringResource(KMR.strings.stats_export_success)
+                    } else {
+                        context.contextStringResource(KMR.strings.stats_export_failed)
+                    },
+                )
+            }
+        }
+
+        val csvExporter = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/csv"),
+        ) { uri ->
+            if (uri != null) {
+                val records = (latestState as? StatsScreenState.Success)?.analytics?.dailyRecords.orEmpty()
+                writeExport(uri, formatStatsCsv(records))
+            }
+        }
+        val jsonExporter = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            if (uri != null) {
+                val records = (latestState as? StatsScreenState.Success)?.analytics?.dailyRecords.orEmpty()
+                writeExport(uri, formatStatsJson(records))
+            }
+        }
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -44,20 +97,54 @@ class StatsScreen(
                     scrollBehavior = scrollBehavior,
                     // SY -->
                     actions = {
-                        if (titleId == null) {
-                            AppBarActions(
-                                persistentListOf(
+                        AppBarActions(
+                            persistentListOf<AppBar.AppBarAction>().builder().apply {
+                                if (titleId == null) {
+                                    add(
+                                        AppBar.OverflowAction(
+                                            title = if (allRead) {
+                                                stringResource(SYMR.strings.ignore_non_library_entries)
+                                            } else {
+                                                stringResource(SYMR.strings.include_all_read_entries)
+                                            },
+                                            onClick = screenModel::toggleReadManga,
+                                        ),
+                                    )
+                                }
+                                add(
                                     AppBar.OverflowAction(
-                                        title = if (allRead) {
-                                            stringResource(SYMR.strings.ignore_non_library_entries)
-                                        } else {
-                                            stringResource(SYMR.strings.include_all_read_entries)
+                                        title = stringResource(KMR.strings.stats_export_csv),
+                                        onClick = {
+                                            val records = (latestState as? StatsScreenState.Success)
+                                                ?.analytics?.dailyRecords.orEmpty()
+                                            if (records.isEmpty()) {
+                                                context.toast(KMR.strings.stats_export_empty)
+                                            } else {
+                                                csvExporter.launch(
+                                                    context.contextStringResource(KMR.strings.stats_export_csv_filename),
+                                                )
+                                            }
                                         },
-                                        onClick = screenModel::toggleReadManga,
                                     ),
-                                ),
-                            )
-                        }
+                                )
+                                add(
+                                    AppBar.OverflowAction(
+                                        title = stringResource(KMR.strings.stats_export_json),
+                                        onClick = {
+                                            val records = (latestState as? StatsScreenState.Success)
+                                                ?.analytics?.dailyRecords.orEmpty()
+                                            if (records.isEmpty()) {
+                                                context.toast(KMR.strings.stats_export_empty)
+                                            } else {
+                                                jsonExporter.launch(
+                                                    context.contextStringResource(KMR.strings.stats_export_json_filename),
+                                                )
+                                            }
+                                        },
+                                    ),
+                                )
+                            }.build(),
+                        )
                     },
                     // SY <--
                 )
@@ -90,6 +177,7 @@ class StatsScreen(
                         )
                     }
                 } else null,
+                onUpdateGoal = screenModel::updateGoal,
             )
         }
     }
