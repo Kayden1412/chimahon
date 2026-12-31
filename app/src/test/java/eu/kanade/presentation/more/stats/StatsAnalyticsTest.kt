@@ -177,7 +177,7 @@ class StatsAnalyticsTest {
         assertEquals(365, heatmap.days.size)
         assertEquals(start, heatmap.days.first().date)
         assertEquals(end, heatmap.days.last().date)
-        assertEquals(4L, heatmap.maxValue)
+        assertEquals(4 * 60_000L, heatmap.maxValue)
         assertEquals(4, day2?.level)
         assertEquals(2, heatmap.dayFor(LocalDate.of(2026, 1, 3))?.level)
         assertEquals(1, heatmap.dayFor(LocalDate.of(2026, 1, 4))?.level)
