@@ -21,6 +21,7 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 
 /**
  * Results of the set as cover feature.
@@ -46,6 +47,12 @@ enum class VideoAspect(val titleRes: StringResource) {
     Crop(MR.strings.video_crop_screen),
     Fit(MR.strings.video_fit_screen),
     Stretch(MR.strings.video_stretch_screen),
+}
+
+enum class PlaybackMode(val titleRes: StringResource) {
+    Normal(KMR.strings.player_playback_mode_normal),
+    Condensed(KMR.strings.player_playback_mode_condensed),
+    AutoPause(KMR.strings.player_playback_mode_auto_pause),
 }
 
 /**

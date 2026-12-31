@@ -23,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import dev.vivvvek.seeker.Segment
 import eu.kanade.tachiyomi.ui.player.Decoder
+import eu.kanade.tachiyomi.ui.player.PlaybackMode
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.JimakuState
 import eu.kanade.tachiyomi.ui.player.Panels
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.VideoTrack
@@ -49,6 +50,8 @@ fun PlayerSheets(
     // subtitles sheet
     subtitles: ImmutableList<VideoTrack>,
     selectedSubtitles: ImmutableList<Int>,
+    playbackMode: PlaybackMode,
+    onSelectPlaybackMode: (PlaybackMode) -> Unit,
     jimakuState: JimakuState,
     jimakuTitle: String,
     currentJimakuTitle: String,
@@ -120,6 +123,8 @@ fun PlayerSheets(
             SubtitlesSheet(
                 tracks = subtitles.toImmutableList(),
                 selectedTracks = selectedSubtitles,
+                playbackMode = playbackMode,
+                onSelectPlaybackMode = onSelectPlaybackMode,
                 jimakuState = jimakuState,
                 jimakuTitle = jimakuTitle,
                 currentJimakuTitle = currentJimakuTitle,

@@ -276,6 +276,10 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
 
         "sid" to MPVLib.mpvFormat.MPV_FORMAT_STRING,
         "secondary-sid" to MPVLib.mpvFormat.MPV_FORMAT_STRING,
+        "sub-text" to MPVLib.mpvFormat.MPV_FORMAT_STRING,
+        "sub-start" to MPVLib.mpvFormat.MPV_FORMAT_DOUBLE,
+        "sub-end" to MPVLib.mpvFormat.MPV_FORMAT_DOUBLE,
+        "sub-delay" to MPVLib.mpvFormat.MPV_FORMAT_DOUBLE,
         "secondary-sub-text" to MPVLib.mpvFormat.MPV_FORMAT_STRING,
         "aid" to MPVLib.mpvFormat.MPV_FORMAT_STRING,
 

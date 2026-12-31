@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,12 +65,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.ui.player.PlaybackMode
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.JimakuState
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.VideoTrack
 import eu.kanade.tachiyomi.ui.player.utils.JimakuEntry
 import eu.kanade.tachiyomi.ui.player.utils.JimakuFile
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -79,6 +82,8 @@ private const val JIMAKU_ACCOUNT_URL = "https://jimaku.cc/account"
 fun SubtitlesSheet(
     tracks: ImmutableList<VideoTrack>,
     selectedTracks: ImmutableList<Int>,
+    playbackMode: PlaybackMode,
+    onSelectPlaybackMode: (PlaybackMode) -> Unit,
     jimakuState: JimakuState,
     jimakuTitle: String,
     currentJimakuTitle: String,
@@ -149,6 +154,10 @@ fun SubtitlesSheet(
                 fallbackTitle = currentJimakuTitle,
                 onClick = { showJimakuTitleDialog = true },
             )
+            PlaybackModeRow(
+                selectedMode = playbackMode,
+                onSelectMode = onSelectPlaybackMode,
+            )
         },
         track = { track ->
             SubtitleTrackRow(
@@ -191,6 +200,50 @@ fun SubtitlesSheet(
         onSelectEntry = onSelectJimakuEntry,
         onSelectFile = onSelectJimakuFile,
     )
+}
+
+@Composable
+private fun PlaybackModeRow(
+    selectedMode: PlaybackMode,
+    onSelectMode: (PlaybackMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+    ) {
+        Text(
+            text = stringResource(KMR.strings.player_playback_mode),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            PlaybackMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = mode == selectedMode,
+                    onClick = { onSelectMode(mode) },
+                    label = { Text(text = stringResource(mode.titleRes)) },
+                )
+            }
+        }
+        val descriptionRes = when (selectedMode) {
+            PlaybackMode.Normal -> null
+            PlaybackMode.Condensed -> KMR.strings.player_playback_mode_condensed_desc
+            PlaybackMode.AutoPause -> KMR.strings.player_playback_mode_auto_pause_desc
+        }
+        if (descriptionRes != null) {
+            Text(
+                text = stringResource(descriptionRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

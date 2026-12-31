@@ -458,4 +458,10 @@
     <string name="novel_progress_percentage">Percentage</string>
     <string name="novel_progress_speed">Speed</string>
     <string name="novel_progress_time_left">Time left</string>
+    <string name="player_playback_mode">Playback mode</string>
+    <string name="player_playback_mode_normal">Normal</string>
+    <string name="player_playback_mode_condensed">Condensed</string>
+    <string name="player_playback_mode_auto_pause">Auto-Pause</string>
+    <string name="player_playback_mode_condensed_desc">Automatically skips gaps between subtitles.</string>
+    <string name="player_playback_mode_auto_pause_desc">Pauses playback at the end of each subtitle line.</string>
 </resources>

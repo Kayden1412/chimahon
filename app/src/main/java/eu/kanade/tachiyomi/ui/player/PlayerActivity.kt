@@ -1066,6 +1066,7 @@ class PlayerActivity : BaseActivity() {
 
             "seeking" -> {
                 viewModel.isLoading.update { value }
+                viewModel.setMpvSeeking(value)
             }
 
             "eof-reached" -> {
@@ -1090,6 +1091,7 @@ class PlayerActivity : BaseActivity() {
             "secondary-sid" -> trackId(value)?.let {
                 viewModel.updateSubtitle(viewModel.selectedSubtitles.value.first, it)
             }
+            "sub-text" -> viewModel.onPrimarySubtitleTextChanged(value)
             "secondary-sub-text" -> viewModel.onSecondarySubtitleTextChanged(value)
             "hwdec", "hwdec-current" -> viewModel.getDecoder()
             "user-data/aniyomi" -> viewModel.handleLuaInvocation(property, value)
@@ -1104,6 +1106,9 @@ class PlayerActivity : BaseActivity() {
                 viewModel.updatePlayBackPos(value.toFloat())
                 viewModel.setChapter(value.toFloat())
             }
+            "sub-start" -> viewModel.onPrimarySubtitleStartChanged(value)
+            "sub-end" -> viewModel.onPrimarySubtitleEndChanged(value)
+            "sub-delay" -> viewModel.resetPlaybackModeState()
             "speed" -> viewModel.playbackSpeed.update { value.toFloat() }
             "video-params/aspect" -> if (isPipSupportedAndEnabled) createPipParams()
         }
@@ -1113,6 +1118,7 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (eventId) {
             MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
+                viewModel.resetPlaybackModeState()
                 viewModel.viewModelScope.launchIO { fileLoaded() }
             }
             MPVLib.mpvEventId.MPV_EVENT_SEEK -> viewModel.isLoading.update { true }

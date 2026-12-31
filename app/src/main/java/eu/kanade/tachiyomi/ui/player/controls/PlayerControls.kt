@@ -534,10 +534,14 @@ fun PlayerControls(
                         readAheadValue = readAhead,
                         onValueChange = {
                             isSeeking = true
+                            viewModel.setUserSeeking(true)
                             viewModel.updatePlayBackPos(it)
                             viewModel.seekTo(it.toInt(), preciseSeeking)
                         },
-                        onValueChangeFinished = { isSeeking = false },
+                        onValueChangeFinished = {
+                            isSeeking = false
+                            viewModel.setUserSeeking(false)
+                        },
                         timersInverted = Pair(false, invertDuration),
                         durationTimerOnCLick = { playerPreferences.invertDuration().set(!invertDuration) },
                         positionTimerOnClick = {},
@@ -696,6 +700,7 @@ fun PlayerControls(
 
         val sheetShown by viewModel.sheetShown.collectAsState()
         val dismissSheet by viewModel.dismissSheet.collectAsState()
+        val playbackMode by viewModel.playbackMode.collectAsState()
         val jimakuState by viewModel.jimakuState.collectAsState()
         val anime by viewModel.currentAnime.collectAsState()
         val currentEpisode by viewModel.currentEpisode.collectAsState()
@@ -717,6 +722,8 @@ fun PlayerControls(
             sheetShown = sheetShown,
             subtitles = subtitles.toImmutableList(),
             selectedSubtitles = selectedSubtitles.toList().toImmutableList(),
+            playbackMode = playbackMode,
+            onSelectPlaybackMode = viewModel::setPlaybackMode,
             jimakuState = jimakuState,
             jimakuTitle = jimakuTitle,
             currentJimakuTitle = viewModel.getCurrentJimakuTitle(),

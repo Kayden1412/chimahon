@@ -262,6 +262,15 @@ class PlayerViewModel @JvmOverloads constructor(
 
     val isLoading = MutableStateFlow(true)
     val playbackSpeed = MutableStateFlow(playerPreferences.playerSpeed().get())
+    private val _playbackMode = MutableStateFlow(playerPreferences.playbackMode().get())
+    val playbackMode = _playbackMode.asStateFlow()
+
+    private val playbackModeController = PlaybackModeController()
+    private var primarySubText: String = ""
+    private var primarySubStart: Double? = null
+    private var primarySubEnd: Double? = null
+    private var isMpvSeeking: Boolean = false
+    private var isUserSeeking: Boolean = false
 
     private val _subtitleTracks = MutableStateFlow<List<VideoTrack>>(emptyList())
     val subtitleTracks = _subtitleTracks.asStateFlow()
@@ -674,6 +683,7 @@ class PlayerViewModel @JvmOverloads constructor(
 
     fun selectChapter(index: Int) {
         val time = chapters.value[index].start
+        resetPlaybackModeState()
         seekTo(time.toInt())
     }
 
@@ -1013,6 +1023,81 @@ class PlayerViewModel @JvmOverloads constructor(
         refreshSubtitleCues()
     }
 
+    fun setPlaybackMode(mode: PlaybackMode) {
+        if (_playbackMode.value == mode) return
+        playerPreferences.playbackMode().set(mode)
+        _playbackMode.update { mode }
+        resetPlaybackModeState()
+    }
+
+    fun setUserSeeking(seeking: Boolean) {
+        isUserSeeking = seeking
+        if (seeking) {
+            resetPlaybackModeState()
+        }
+    }
+
+    fun setMpvSeeking(seeking: Boolean) {
+        isMpvSeeking = seeking
+    }
+
+    fun resetPlaybackModeState() {
+        primarySubText = ""
+        primarySubStart = null
+        primarySubEnd = null
+        playbackModeController.reset()
+    }
+
+    fun onPrimarySubtitleTextChanged(rawText: String) {
+        primarySubText = rawText
+        primarySubStart = runCatching { MPVLib.getPropertyDouble("sub-start") }.getOrNull()
+        primarySubEnd = runCatching { MPVLib.getPropertyDouble("sub-end") }.getOrNull()
+        evaluatePlaybackMode()
+    }
+
+    fun onPrimarySubtitleStartChanged(value: Double) {
+        primarySubStart = value.takeIf { it.isFinite() }
+        evaluatePlaybackMode()
+    }
+
+    fun onPrimarySubtitleEndChanged(value: Double) {
+        primarySubEnd = value.takeIf { it.isFinite() }
+        evaluatePlaybackMode()
+    }
+
+    private fun evaluatePlaybackMode() {
+        val action = playbackModeController.onSubtitleCue(
+            mode = _playbackMode.value,
+            hasPrimaryTrack = selectedSubtitles.value.first != -1,
+            paused = paused.value,
+            seeking = isUserSeeking || isMpvSeeking,
+            rawText = primarySubText,
+            rawStart = primarySubStart,
+            rawEnd = primarySubEnd,
+            nowMs = android.os.SystemClock.elapsedRealtime(),
+        )
+        when (action) {
+            PlaybackModeAction.None -> Unit
+            PlaybackModeAction.PauseAtSubtitleEnd -> {
+                if (!paused.value) {
+                    pause()
+                }
+            }
+            PlaybackModeAction.SkipToNextSubtitle -> {
+                if (!paused.value && !isUserSeeking && !isMpvSeeking) {
+                    seekToNextSubtitleIfAvailable()
+                }
+            }
+        }
+    }
+
+    private fun seekToNextSubtitleIfAvailable() {
+        val durationSeconds = activity.player.duration?.toDouble() ?: duration.value.toDouble()
+        val currentPos = activity.player.timePosSeconds ?: pos.value.toDouble()
+        if (durationSeconds > 0.0 && currentPos >= durationSeconds - 0.25) return
+        MPVLib.command(arrayOf("sub-seek", "1", "primary"))
+    }
+
     fun onSecondarySubtitleTextChanged(rawText: String) {
         val secondarySid = selectedSubtitles.value.second
         if (secondarySid == -1) return
@@ -1196,16 +1281,21 @@ class PlayerViewModel @JvmOverloads constructor(
         }
         activity.player.secondarySid = updated.second
         activity.player.sid = updated.first
+        resetPlaybackModeState()
         refreshSubtitleCues()
         rememberSubtitleSelectionForCurrentEpisode()
     }
 
     fun updateSubtitle(sid: Int, secondarySid: Int) {
+        val primaryChanged = sid != _selectedSubtitles.value.first
         if (secondarySid != secondaryLiveSid) {
             secondaryLiveSid = secondarySid
             secondaryLiveCues = emptyList()
         }
         _selectedSubtitles.update { Pair(sid, secondarySid) }
+        if (primaryChanged) {
+            resetPlaybackModeState()
+        }
         refreshSubtitleCues()
     }
 
@@ -1216,6 +1306,9 @@ class PlayerViewModel @JvmOverloads constructor(
         val delay = currentSubtitleListTiming(track).delayToAlignCue(cue.positionSeconds, now) ?: return
         val property = if (track == SubtitleListTrack.Secondary) "secondary-sub-delay" else "sub-delay"
         MPVLib.setPropertyDouble(property, delay)
+        if (track == SubtitleListTrack.Primary) {
+            resetPlaybackModeState()
+        }
         updateActiveSubtitleCue()
     }
 
@@ -1469,6 +1562,7 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     fun seekBy(offset: Int, precise: Boolean = false) {
+        resetPlaybackModeState()
         clearEndOfFileState()
         MPVLib.command(arrayOf("seek", offset.toString(), if (precise) "relative+exact" else "relative"))
     }
@@ -1481,6 +1575,7 @@ class PlayerViewModel @JvmOverloads constructor(
         val duration = activity.player.duration?.toDouble() ?: 0.0
         if (position < 0.0 || (duration > 0.0 && position > duration)) return
         val target = if (duration > 0.0 && position >= duration) duration - 1.0 else position
+        resetPlaybackModeState()
         clearEndOfFileState()
         MPVLib.command(arrayOf("seek", target.coerceAtLeast(0.0).toString(), if (precise) "absolute" else "absolute+keyframes"))
     }

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player.settings
 
+import eu.kanade.tachiyomi.ui.player.PlaybackMode
 import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.VideoAspect
 import tachiyomi.core.common.preference.Preference
@@ -105,6 +106,7 @@ class PlayerPreferences(
     )
     fun invertDuration() = preferenceStore.getBoolean("invert_duration", false)
     fun aspectState() = preferenceStore.getEnum("pref_player_aspect_state", VideoAspect.Fit)
+    fun playbackMode() = preferenceStore.getEnum("pref_player_playback_mode", PlaybackMode.Normal)
 
     // Old
 
